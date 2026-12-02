@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>리코더 리듬게임</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 오락실 리듬게임, 신나고 반짝임 / IDEA: 8비트 게임기 화면 / PICTURE: 원근감 있는 네온 레인 위로 떨어지는 픽셀 음표
+   COLOUR: 밤하늘 보라 바탕 + 마젠타·시안 레인 + 노랑 판정 / TYPE: 영어·숫자는 픽셀 글꼴, 한글은 굵은 고딕 / LAYOUT: 한 열, 휴대폰 우선 */
+:root{--bg:#160a33;--panel:#2a1463;--line:#fff;--mag:#ff4fd8;--cyan:#3de8ff;--yel:#ffe14d;--red:#ff4d6d;--grn:#5dff8a;--ink:#fff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color:var(--ink);font:bold 17px/1.5 "Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;
+  background-color:var(--bg);
+  background-image:radial-gradient(#ffffff55 1px,transparent 1.5px),radial-gradient(#3de8ff44 1px,transparent 1.5px);
+  background-size:24px 24px,40px 40px;background-position:0 0,12px 20px;min-height:100vh}
+.px{font-family:"Press Start 2P",monospace;letter-spacing:1px}
+.wrap{max-width:640px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:8px 0 16px;text-align:center;color:var(--yel);text-shadow:4px 4px 0 var(--mag);line-height:1.6}
+h1 small{display:block;font-size:12px;color:var(--cyan);text-shadow:none;margin-top:6px}
+h2{font-size:18px;margin:0 0 10px;color:var(--cyan)}
+/* 픽셀 테두리: 모서리를 깎은 네모 */
+.card{background:var(--panel);padding:16px;margin:0 4px 20px;
+  box-shadow:0 -4px 0 var(--line),0 4px 0 var(--line),-4px 0 0 var(--line),4px 0 0 var(--line),8px 8px 0 #0008}
+label{display:block;margin:6px 0 4px;color:var(--yel)}
+input{width:100%;font:bold 18px "Apple SD Gothic Neo","Malgun Gothic",sans-serif;padding:10px;border:0;border-radius:0;background:#0d0626;color:#fff;
+  box-shadow:inset 4px 4px 0 #000,0 0 0 4px var(--cyan)}
+input:focus{outline:none;box-shadow:inset 4px 4px 0 #000,0 0 0 4px var(--yel)}
+.row3{display:grid;grid-template-columns:1fr 1fr 2fr;gap:12px;padding:4px}
+button{min-height:52px;font:bold 18px "Apple SD Gothic Neo","Malgun Gothic",sans-serif;border:0;border-radius:0;padding:10px 16px;cursor:pointer;
+  background:var(--mag);color:#fff;box-shadow:inset -4px -4px 0 #0005,inset 4px 4px 0 #fff6,0 0 0 4px #000}
+button:active{box-shadow:inset 4px 4px 0 #0005,0 0 0 4px #000;transform:translateY(2px)}
+button:focus-visible{outline:4px solid var(--yel);outline-offset:4px}
+button.sub{background:#4b2a9c}
+button.big{width:calc(100% - 8px);margin:0 4px;font-size:22px;min-height:62px;background:var(--yel);color:#2a1463}
+button:disabled{filter:grayscale(1);opacity:.5}
+.songs{display:grid;gap:12px;padding:4px}
+.songs button{background:#1c0d47;text-align:left}
+.songs button.on{background:var(--cyan);color:#160a33}
+.micbox{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:4px}
+.now{font-size:28px;min-width:110px;text-align:center;background:#0d0626;color:var(--grn);padding:6px 10px;box-shadow:0 0 0 4px var(--grn)}
+.msg{font-size:15px;color:#d6ccff;font-weight:normal}
+.hide{display:none}
+
+/* 게임 화면 */
+.hud{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center;margin-bottom:8px}
+.hp{display:flex;align-items:center;gap:6px;font-size:10px;color:var(--grn)}
+.hpbar{flex:1;height:14px;background:#000;box-shadow:0 0 0 3px #fff;position:relative}
+.hpbar i{position:absolute;inset:0;width:100%;background:repeating-linear-gradient(90deg,var(--grn) 0 8px,#2fbf5a 8px 10px)}
+.sc{text-align:right;font-size:10px;color:var(--cyan)}
+.sc b{display:block;font-size:20px;color:#fff;margin-top:4px}
+.songname{font-size:14px;color:var(--yel)}
+#board{position:relative;height:min(64vh,540px);background:#0a0420;box-shadow:0 0 0 4px #fff,8px 8px 0 4px #0008;overflow:hidden}
+#board canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+#judge{position:absolute;left:0;right:0;top:24%;text-align:center;font-size:clamp(22px,7vw,40px);pointer-events:none;
+  -webkit-text-stroke:2px #000;text-shadow:4px 4px 0 #000}
+#judge.pop{animation:pop .3s steps(3)}
+@keyframes pop{0%{transform:scale(1.6)}100%{transform:scale(1)}}
+#combo{position:absolute;right:10px;top:40%;text-align:right;font-size:10px;color:var(--yel);text-shadow:3px 3px 0 #000;pointer-events:none}
+#combo b{display:block;font-size:26px;color:#fff}
+.keys{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-top:14px;padding:0 4px}
+.keys button{min-height:58px;padding:4px 0;font-size:15px;line-height:1.2}
+.keys button:nth-child(even){background:var(--cyan);color:#160a33}
+.keys button.hit{background:var(--yel);color:#160a33}
+.bottom{margin-top:16px}
+
+/* 결과 화면 */
+.result{text-align:center}
+.grade{font-size:56px;color:var(--yel);text-shadow:6px 6px 0 var(--mag);margin:8px 0}
+.result .num{font-size:30px;margin:8px 0}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:0 4px 20px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px;font-weight:normal}
+th,td{padding:6px 4px;border-bottom:2px dashed #6b4fd8;text-align:left;white-space:nowrap}
+th{color:var(--yel)}
+td.n{text-align:right}
+@media (prefers-reduced-motion:reduce){#judge.pop{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- 1. 시작 화면 -->
+<section id="screen-start">
+  <h1 class="px">RECORDER<br>RHYTHM<small>리코더 리듬게임</small></h1>
+  <div class="card">
+    <div class="row3">
+      <div><label for="ban">반</label><input id="ban" type="number" inputmode="numeric" placeholder="3"></div>
+      <div><label for="bun">번호</label><input id="bun" type="number" inputmode="numeric" placeholder="12"></div>
+      <div><label for="irum">이름</label><input id="irum" type="text" placeholder="김하늘"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>① 마이크 확인</h2>
+    <div class="micbox">
+      <button id="btnMic">🎤 마이크 켜기</button>
+      <div class="now" id="nowStart">-</div>
+    </div>
+    <p class="msg" id="micMsg">마이크를 켜고 리코더로 "솔"을 불어 보세요. 화면에 "솔"이 나오면 준비 끝!</p>
+  </div>
+
+  <div class="card">
+    <h2>② 곡 고르기</h2>
+    <div class="songs" id="songList"></div>
+  </div>
+
+  <button class="big" id="btnStart" disabled>▶ 시작하기</button>
+  <p class="msg" id="startMsg" style="text-align:center">반·번호·이름을 쓰고 곡을 고르면 시작할 수 있어요.</p>
+</section>
+
+<!-- 2. 게임 화면 -->
+<section id="screen-game" class="hide">
+  <div class="hud">
+    <div>
+      <div class="hp px">HP<div class="hpbar"><i id="hpFill"></i></div></div>
+      <div class="songname" id="gSong" style="margin-top:6px"></div>
+      <div class="msg">지금 부는 음: <b id="nowGame" style="color:var(--grn)">-</b></div>
+    </div>
+    <div class="sc px">SCORE<b id="gScore">0</b></div>
+  </div>
+  <div id="board">
+    <canvas id="cv"></canvas>
+    <div id="judge" class="px"></div>
+    <div id="combo" class="px hide">COMBO<b id="comboN">0</b></div>
+  </div>
+  <div class="keys" id="keys"></div>
+  <p class="msg" id="modeMsg"></p>
+  <button class="sub big bottom" id="btnStop">■ 그만하기</button>
+</section>
+
+<!-- 3. 결과 화면 -->
+<section id="screen-result" class="hide">
+  <div class="card result">
+    <div class="px" style="font-size:14px;color:var(--cyan)">RESULT</div>
+    <div class="grade px" id="rGrade">A</div>
+    <div id="rWho" class="msg"></div>
+    <div id="rSong" style="color:var(--yel)"></div>
+    <div class="num px" id="rScore">0</div>
+    <div>정확도 <b id="rAcc" style="color:var(--grn)">0</b>% · 최대 콤보 <b id="rCombo" style="color:var(--yel)">0</b></div>
+    <p id="rSave" class="msg">저장 중…</p>
+  </div>
+  <div class="btns">
+    <button id="btnAgain">↻ 다시 하기</button>
+    <button class="sub" id="btnHome">♪ 다른 곡</button>
+  </div>
+  <div class="card">
+    <h2>내 기록 (이번에 저장한 것)</h2>
+    <div class="scroll">
+    <table><thead><tr><th>날짜시간</th><th>반</th><th>번호</th><th>이름</th><th>곡</th><th class="n">점수</th><th class="n">정확도(%)</th></tr></thead>
+    <tbody id="rList"></tbody></table>
+    </div>
+    <p class="msg">※ 전체 기록은 선생님의 Google 시트 "점수기록"에 저장돼요.</p>
+  </div>
+</section>
+
+</div>
+
+<script>
+{
+// ===== ★ 여기에 GAS 웹앱 URL을 붙여넣으세요 (…/exec 로 끝나는 주소) =====
+const GAS_URL='https://script.google.com/macros/s/여기에_배포_ID/exec';
+
+// ===== 음 정보 (소프라노 리코더) =====
+const NOTES=[
+  {k:'도',f:523.25},{k:'레',f:587.33},{k:'미',f:659.26},{k:'파',f:698.46},
+  {k:'솔',f:783.99},{k:'라',f:880.00},{k:'시',f:987.77},{k:'높은도',f:1046.50}
+];
+const idx=n=>NOTES.findIndex(x=>x.k===n);
+const LANECOL=['#ff4fd8','#3de8ff'];
+
+// ===== 곡 (음, 박자 수) =====
+const SONGS=[
+  {name:'도~솔 음계',bpm:70,seq:[['도',1],['레',1],['미',1],['파',1],['솔',2],['파',1],['미',1],['레',1],['도',2]]},
+  {name:'비행기',bpm:80,seq:[['미',1],['레',1],['도',1],['레',1],['미',1],['미',1],['미',2],['레',1],['레',1],['레',2],['미',1],['솔',1],['솔',2],
+    ['미',1],['레',1],['도',1],['레',1],['미',1],['미',1],['미',2],['레',1],['레',1],['미',1],['레',1],['도',4]]},
+  {name:'학교종',bpm:80,seq:[['솔',1],['솔',1],['라',1],['라',1],['솔',1],['솔',1],['미',2],['솔',1],['솔',1],['미',1],['미',1],['레',4],
+    ['솔',1],['솔',1],['라',1],['라',1],['솔',1],['솔',1],['미',2],['솔',1],['미',1],['레',1],['미',1],['도',4]]}
+];
+
+const $=id=>document.getElementById(id);
+let song=null, ctx=null, an=null, buf=null, micOn=false, heard=null;
+const saved=[]; // 더미 저장 목록
+
+function show(id){for(const s of ['screen-start','screen-game','screen-result'])$(s).classList.toggle('hide',s!==id);window.scrollTo(0,0)}
+
+// ===== 곡 목록 =====
+$('songList').innerHTML=SONGS.map((s,i)=>`<button data-i="${i}">♪ ${s.name} <span class="msg">(${s.seq.length}음)</span></button>`).join('');
+$('songList').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b)return;
+  song=SONGS[+b.dataset.i];
+  for(const x of $('songList').children)x.classList.toggle('on',x===b);
+  check();
+});
+for(const id of ['ban','bun','irum'])$(id).addEventListener('input',check);
+function check(){
+  const ok=$('ban').value&&$('bun').value&&$('irum').value.trim()&&song;
+  $('btnStart').disabled=!ok;
+  $('startMsg').textContent=ok?(micOn?'준비 완료! 시작을 누르세요.':'마이크가 꺼져 있어 버튼 모드로 해요.'):'반·번호·이름을 쓰고 곡을 고르면 시작할 수 있어요.';
+}
+
+// ===== 마이크 + 음 높이 찾기 (자기상관: 소리 파형이 몇 칸마다 반복되는지 재는 방법) =====
+$('btnMic').addEventListener('click',async()=>{
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    ctx=new (window.AudioContext||window.webkitAudioContext)();
+    an=ctx.createAnalyser(); an.fftSize=2048; buf=new Float32Array(an.fftSize);
+    ctx.createMediaStreamSource(st).connect(an);
+    micOn=true; $('btnMic').textContent='🎤 마이크 켜짐'; $('btnMic').disabled=true;
+    $('micMsg').textContent='리코더로 "솔"을 불어 보세요.';
+    listen(); check();
+  }catch(err){
+    micOn=false;
+    const why={NotAllowedError:'마이크 사용이 막혔어요',NotFoundError:'마이크를 찾지 못했어요',NotReadableError:'다른 앱이 마이크를 쓰고 있어요',SecurityError:'보안 설정 때문에 막혔어요'}[err&&err.name]||'알 수 없는 이유';
+    $('micMsg').textContent=`마이크를 쓸 수 없어요: ${why} [오류: ${err&&err.name?err.name:''} ${err&&err.message?err.message:''}] 버튼 모드로 할 수 있어요.`;
+    check();
+  }
+});
+function pitch(){
+  an.getFloatTimeDomainData(buf);
+  let rms=0; for(const v of buf)rms+=v*v; rms=Math.sqrt(rms/buf.length);
+  if(rms<0.02)return null;
+  const sr=ctx.sampleRate, minL=Math.floor(sr/1300), maxL=Math.ceil(sr/450);
+  let best=0,bl=-1;
+  for(let l=minL;l<=maxL;l++){let s=0;for(let i=0;i<buf.length-l;i++)s+=buf[i]*buf[i+l];if(s>best){best=s;bl=l}}
+  return bl<0?null:sr/bl;
+}
+function nearest(f){
+  if(!f)return null;
+  let b=null,d=1e9;
+  for(const n of NOTES){const c=Math.abs(1200*Math.log2(f/n.f));if(c<d){d=c;b=n.k}}
+  return d<60?b:null;
+}
+let stable=null,cnt=0;
+function listen(){
+  const n=nearest(pitch());
+  if(n===stable)cnt++; else{stable=n;cnt=0}
+  heard=cnt>=2?n:null;
+  $('nowStart').textContent=heard||'-'; $('nowGame').textContent=heard||'-';
+  requestAnimationFrame(listen);
+}
+
+// ===== 음 버튼 =====
+$('keys').innerHTML=NOTES.map((n,i)=>`<button data-i="${i}">${n.k==='높은도'?'높은<br>도':n.k}</button>`).join('');
+let tapNote=null,tapAt=0;
+$('keys').addEventListener('pointerdown',e=>{
+  const b=e.target.closest('button'); if(!b)return;
+  tapNote=NOTES[+b.dataset.i].k; tapAt=performance.now();
+  b.classList.add('hit'); setTimeout(()=>b.classList.remove('hit'),150);
+});
+
+// ===== 게임 (작은 캔버스에 그리고 크게 늘려서 픽셀 느낌) =====
+const cv=$('cv'), g=cv.getContext('2d');
+const PX=3; // 픽셀 하나 크기
+let W=0,H=0,stars=[];
+function resize(){
+  const r=cv.getBoundingClientRect();
+  W=Math.max(80,Math.floor(r.width/PX)); H=Math.max(80,Math.floor(r.height/PX));
+  cv.width=W; cv.height=H; g.imageSmoothingEnabled=false;
+  stars=Array.from({length:40},()=>[Math.floor(Math.random()*W),Math.floor(Math.random()*H*0.5),Math.random()*6]);
+}
+window.addEventListener('resize',()=>{if(running)resize()});
+
+let notes=[],t0=0,score=0,hits=0,combo=0,maxCombo=0,hp=100,running=false,endT=0,judgeT=null,bursts=[];
+const LEAD=2.5, WIN=0.35, PERF=0.15;
+
+function start(){
+  const beat=60/song.bpm; let t=LEAD;
+  notes=song.seq.map(([k,b])=>{const o={k,i:idx(k),t,len:b*beat,state:0};t+=b*beat;return o});
+  endT=t+1; score=0; hits=0; combo=0; maxCombo=0; hp=100; bursts=[];
+  $('gSong').textContent='♪ '+song.name; $('gScore').textContent='0'; setHp(); setCombo();
+  $('modeMsg').textContent=micOn?'🎤 마이크 모드: 음표가 노란 선에 닿을 때 리코더를 불어요. (아래 버튼도 쓸 수 있어요)':'👆 버튼 모드: 음표가 노란 선에 닿을 때 아래 버튼을 눌러요.';
+  show('screen-game'); resize();
+  t0=performance.now(); running=true; requestAnimationFrame(loop);
+}
+function setHp(){$('hpFill').style.width=hp+'%'}
+function setCombo(){$('combo').classList.toggle('hide',combo<2);$('comboN').textContent=combo}
+function judge(txt,col){
+  const j=$('judge'); j.textContent=txt; j.style.color=col;
+  j.classList.remove('pop'); void j.offsetWidth; j.classList.add('pop');
+  clearTimeout(judgeT); judgeT=setTimeout(()=>j.textContent='',500);
+}
+
+// 원근: 위(멀리)는 좁고 아래(가까이)는 넓은 레인
+function geo(){
+  const hz=Math.floor(H*0.08), lineY=Math.floor(H*0.84), cx=W/2, top=W*0.10, bot=W*0.98;
+  const half=y=>{const s=Math.max(0,(y-hz)/(H-hz));return (top+(bot-top)*s)/2};
+  return {hz,lineY,cx,half};
+}
+function laneX(G,y,i){const h=G.half(y);return G.cx-h+(2*h)*i/8}
+
+function loop(now){
+  if(!running)return;
+  const t=(now-t0)/1000;
+  const tapped=(now-tapAt<120)?tapNote:null;
+  // 판정
+  for(const n of notes){
+    if(n.state)continue;
+    const d=t-n.t;
+    if(Math.abs(d)<=WIN&&(heard===n.k||tapped===n.k)){
+      n.state=1; hits++; combo++; maxCombo=Math.max(maxCombo,combo);
+      const p=Math.abs(d)<=PERF; score+=p?100:70; hp=Math.min(100,hp+3);
+      judge(p?'PERFECT':'GOOD',p?'#ffe14d':'#5dff8a');
+      bursts.push({i:n.i,at:now});
+      if(tapped===n.k)tapNote=null;
+      $('gScore').textContent=score; setHp(); setCombo(); break;
+    }
+    if(d>WIN){n.state=2; combo=0; hp=Math.max(0,hp-10); judge('MISS','#ff4d6d'); setHp(); setCombo()}
+  }
+  draw(t,now);
+  if(t>endT){finish();return}
+  requestAnimationFrame(loop);
+}
+
+function draw(t,now){
+  const G=geo();
+  // 배경
+  g.fillStyle='#0a0420'; g.fillRect(0,0,W,H);
+  for(const s of stars){const on=Math.sin(now/300+s[2])>0;g.fillStyle=on?'#ffffff':'#6b4fd8';g.fillRect(s[0],s[1],1,1)}
+  // 레인 (한 줄씩 그려서 계단 모양 픽셀)
+  for(let y=G.hz;y<H;y++){
+    for(let i=0;i<8;i++){
+      const x1=Math.round(laneX(G,y,i)), x2=Math.round(laneX(G,y,i+1));
+      const lit=heard===NOTES[i].k;
+      g.fillStyle=lit?(i%2?'#1f6f86':'#7a2a6e'):(i%2?'#10204a':'#1e0f45');
+      g.fillRect(x1,y,x2-x1,1);
+      g.fillStyle=i%2?'#3de8ff':'#ff4fd8'; g.fillRect(x1,y,1,1);
+    }
+    g.fillStyle='#ff4fd8'; g.fillRect(Math.round(laneX(G,y,8))-1,y,1,1);
+  }
+  // 판정선
+  const lx1=Math.round(laneX(G,G.lineY,0)), lx2=Math.round(laneX(G,G.lineY,8));
+  g.fillStyle='#ffe14d'; g.fillRect(lx1,G.lineY-1,lx2-lx1,3);
+  // 판정선 위 받침 칸
+  for(let i=0;i<8;i++){
+    const a=Math.round(laneX(G,G.lineY,i))+2, b=Math.round(laneX(G,G.lineY,i+1))-2;
+    g.fillStyle='#000'; g.fillRect(a,G.lineY+3,b-a,4);
+    g.fillStyle=LANECOL[i%2]; g.fillRect(a+1,G.lineY+4,b-a-2,2);
+  }
+  // 음표
+  for(const n of notes){
+    if(n.state===1)continue;
+    const r=n.t-t; if(r>LEAD||r<-0.6)continue;
+    const p=1-r/LEAD; const y=Math.round(G.hz+(G.lineY-G.hz)*Math.pow(Math.max(p,0),1.6));
+    if(y>H)continue;
+    const a=Math.round(laneX(G,y,n.i))+1, b=Math.round(laneX(G,y,n.i+1))-1;
+    const h=Math.max(2,Math.round((b-a)*0.28));
+    const col=n.state===2?'#5a5a7a':LANECOL[n.i%2];
+    g.fillStyle='#000'; g.fillRect(a-1,y-h-1,b-a+2,h+2);
+    g.fillStyle=col; g.fillRect(a,y-h,b-a,h);
+    g.fillStyle='#ffffffaa'; g.fillRect(a+1,y-h,b-a-2,1);
+    if(b-a>=8){g.fillStyle='#fff';const m=Math.round((a+b)/2);g.fillRect(m-1,y-Math.ceil(h/2)-1,3,1);g.fillRect(m,y-Math.ceil(h/2),1,1)}
+  }
+  // 맞힌 순간 픽셀 불꽃
+  bursts=bursts.filter(bu=>now-bu.at<300);
+  for(const bu of bursts){
+    const k=(now-bu.at)/300, m=Math.round((laneX(G,G.lineY,bu.i)+laneX(G,G.lineY,bu.i+1))/2), d=Math.round(3+k*10);
+    g.fillStyle=k<.5?'#ffffff':'#ffe14d';
+    for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[-1,-1],[1,-1],[-.7,-.7],[.7,-.7]])g.fillRect(m+Math.round(dx*d)-1,G.lineY+Math.round(dy*d)-1,2,2);
+  }
+  // 음 이름 (가까운 곳)
+  g.font='bold 8px sans-serif'; g.textAlign='center'; g.textBaseline='middle';
+  for(let i=0;i<8;i++){
+    const m=(laneX(G,H-5,i)+laneX(G,H-5,i+1))/2;
+    g.fillStyle='#ffffffcc'; g.fillText(NOTES[i].k==='높은도'?'도̇':NOTES[i].k,m,H-6);
+  }
+}
+
+function grade(acc){return acc>=95?'S':acc>=85?'A':acc>=70?'B':acc>=50?'C':'D'}
+function finish(){
+  running=false;
+  const acc=Math.round(hits/notes.length*100);
+  const data={ban:$('ban').value,bun:$('bun').value,irum:$('irum').value.trim(),song:song.name,score,acc};
+  $('rWho').textContent=`${data.ban}반 ${data.bun}번 ${data.irum}`;
+  $('rSong').textContent='♪ '+data.song; $('rScore').textContent=score; $('rAcc').textContent=acc;
+  $('rCombo').textContent=maxCombo; $('rGrade').textContent=grade(acc);
+  show('screen-result');
+  saveScore(data);
+}
+
+// ===== 시트에 저장 (Code.gs의 saveScore 호출) =====
+function saveScore(d){
+  $('rSave').textContent='저장 중…';
+  // text/plain으로 보내야 브라우저의 추가 확인(CORS 사전 요청) 없이 GAS로 전달돼요
+  fetch(GAS_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(d)})
+    .then(r=>r.json())
+    .then(res=>{
+      if(!res.ok)throw new Error(res.error||'알 수 없는 오류');
+      saved.unshift([res.ts,d.ban,d.bun,d.irum,d.song,d.score,d.acc]);
+      const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      $('rList').innerHTML=saved.map(r=>`<tr>${r.map((v,i)=>`<td${i>=5?' class="n"':''}>${esc(v)}</td>`).join('')}</tr>`).join('');
+      $('rSave').textContent='✅ 시트에 저장 완료';
+    })
+    .catch(err=>{
+      $('rSave').textContent='❌ 저장 실패: '+(err&&err.message?err.message:err)+' (선생님께 알려 주세요)';
+    });
+}
+
+$('btnStart').addEventListener('click',()=>{if(ctx&&ctx.state==='suspended')ctx.resume();start()});
+$('btnStop').addEventListener('click',()=>{running=false;show('screen-start')});
+$('btnAgain').addEventListener('click',start);
+$('btnHome').addEventListener('click',()=>show('screen-start'));
+}
+</script>
+</body>
+</html>
