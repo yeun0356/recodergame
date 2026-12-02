@@ -97,6 +97,11 @@ td.n{text-align:right}
       <button id="btnMic">🎤 마이크 켜기</button>
       <div class="now" id="nowStart">-</div>
     </div>
+    <div id="micInfo" class="hide" style="padding:8px 4px 0">
+      <div class="msg">소리 크기</div>
+      <div class="hpbar" style="height:12px;margin:4px 0 6px"><i id="volFill" style="width:0%"></i></div>
+      <div class="msg">들리는 높이: <b id="hzTxt">- Hz</b> <span style="opacity:.7">(솔은 약 784 Hz)</span></div>
+    </div>
     <p class="msg" id="micMsg">마이크를 켜고 리코더로 "솔"을 불어 보세요. 화면에 "솔"이 나오면 준비 끝!</p>
   </div>
 
@@ -201,13 +206,16 @@ function check(){
 
 // ===== 마이크 + 음 높이 찾기 (자기상관: 소리 파형이 몇 칸마다 반복되는지 재는 방법) =====
 $('btnMic').addEventListener('click',async()=>{
+  // 소리 장치는 버튼을 누른 그 순간에 만들어야 '일시정지' 상태가 되지 않아요
+  try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch(e){}
   try{
     const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-    ctx=new (window.AudioContext||window.webkitAudioContext)();
+    await ctx.resume();
     an=ctx.createAnalyser(); an.fftSize=2048; buf=new Float32Array(an.fftSize);
     ctx.createMediaStreamSource(st).connect(an);
     micOn=true; $('btnMic').textContent='🎤 마이크 켜짐'; $('btnMic').disabled=true;
-    $('micMsg').textContent='리코더로 "솔"을 불어 보세요.';
+    $('micMsg').textContent='리코더로 "솔"을 불어 보세요. 소리 막대가 움직이면 마이크는 정상이에요.';
+    $('micInfo').classList.remove('hide');
     listen(); check();
   }catch(err){
     micOn=false;
@@ -216,20 +224,30 @@ $('btnMic').addEventListener('click',async()=>{
     check();
   }
 });
+let lastVol=0,lastHz=0;
 function pitch(){
   an.getFloatTimeDomainData(buf);
   let rms=0; for(const v of buf)rms+=v*v; rms=Math.sqrt(rms/buf.length);
-  if(rms<0.02)return null;
-  const sr=ctx.sampleRate, minL=Math.floor(sr/1300), maxL=Math.ceil(sr/450);
-  let best=0,bl=-1;
-  for(let l=minL;l<=maxL;l++){let s=0;for(let i=0;i<buf.length-l;i++)s+=buf[i]*buf[i+l];if(s>best){best=s;bl=l}}
-  return bl<0?null:sr/bl;
+  lastVol=rms; lastHz=0;
+  if(rms<0.01)return null; // 너무 작은 소리는 무시
+  const sr=ctx.sampleRate, minL=Math.floor(sr/1300), maxL=Math.ceil(sr/450), N=buf.length-maxL;
+  // 정규화 자기상관: 소리 크기와 상관없이 0~1로 '얼마나 반복되는지' 재기
+  const c=[];let best=0;
+  for(let l=minL;l<=maxL;l++){let s=0,a=0,b=0;for(let i=0;i<N;i++){s+=buf[i]*buf[i+l];a+=buf[i]*buf[i];b+=buf[i+l]*buf[i+l]}const v=s/Math.sqrt(a*b+1e-12);c.push(v);if(v>best)best=v}
+  if(best<0.8)return null; // 반복이 약하면 리코더 소리가 아님(숨소리, 말소리)
+  // 가장 높은 값의 90% 이상인 첫 번째 봉우리 = 진짜 음 (한 옥타브 낮게 잘못 읽는 것 방지)
+  let k=-1;
+  for(let j=1;j<c.length-1;j++){if(c[j]>=best*0.9&&c[j]>=c[j-1]&&c[j]>=c[j+1]){k=j;break}}
+  if(k<0)return null;
+  const y0=c[k-1],y1=c[k],y2=c[k+1],sh=(y0-y2)/(2*(y0-2*y1+y2)||1); // 칸 사이 값 보정
+  lastHz=sr/(minL+k+(isFinite(sh)?sh:0));
+  return lastHz;
 }
 function nearest(f){
   if(!f)return null;
   let b=null,d=1e9;
   for(const n of NOTES){const c=Math.abs(1200*Math.log2(f/n.f));if(c<d){d=c;b=n.k}}
-  return d<60?b:null;
+  return d<70?b:null; // 반음의 70% 이내면 인정
 }
 let stable=null,cnt=0;
 function listen(){
@@ -237,6 +255,8 @@ function listen(){
   if(n===stable)cnt++; else{stable=n;cnt=0}
   heard=cnt>=2?n:null;
   $('nowStart').textContent=heard||'-'; $('nowGame').textContent=heard||'-';
+  $('volFill').style.width=Math.min(100,lastVol*800)+'%';
+  $('hzTxt').textContent=lastHz?Math.round(lastHz)+' Hz':'- Hz';
   requestAnimationFrame(listen);
 }
 
